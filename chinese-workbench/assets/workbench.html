@@ -184,6 +184,11 @@ h3{font-size:15px;margin:0 0 6px}
 .why .wt{font-weight:700;color:var(--red);font-size:13px;margin-bottom:4px}
 .why .wb{font-size:13.5px;line-height:1.65}
 .gmeta{font-size:12px;color:var(--soft);margin-top:16px}
+.gnav{display:flex;gap:10px;justify-content:center;margin:16px auto 0;max-width:480px}
+.gnav .btn{flex:1}
+.roundend{text-align:center;padding:26px 10px}
+.why.ok{background:var(--green-bg);border-color:var(--green)}
+.why.ok .wt{color:var(--green)}
 .modal{position:fixed;inset:0;background:rgba(10,20,35,.55);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal.show{display:flex}
 .modal .box{background:var(--card);border-radius:16px;padding:28px 30px;max-width:380px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25)}
@@ -528,19 +533,19 @@ h3{font-size:15px;margin:0 0 6px}
     if(drillRef){
       const qs=quiz.filter(q=>q.ref===drillRef);
       const title=byKey[Object.keys(byKey).find(k=>byKey[k].meta.id===drillRef)]?.title||drillRef;
-      return `<h2>练这题 · ${esc(title)}</h2><div class="gamewrap"><p class="kv">本题共有 ${qs.length} 道变式，答错会展开错因提醒，可反复练。${qs.length<2?'（题库暂只配了1道，想加变式告诉我）':''}<button class="linkbtn" data-alldril="1">← 回综合闯关</button></p><div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><div id="gqzone"></div><div class="why" id="gwhy"><div class="wt">为什么错</div><div class="wb" id="gwhyb"></div></div><div class="gmeta" id="gmeta"></div></div>`;
+      return `<h2>练这题 · ${esc(title)}</h2><div class="gamewrap"><p class="kv">本题共有 ${qs.length} 道变式，答完先看清分析，点「下一题」才继续（最后一道点「完成」），也能点「上一题」回看。${qs.length<2?'（题库暂只配了1道，想加变式告诉我）':''}<button class="linkbtn" data-alldril="1">← 回综合闯关</button></p><div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><div id="gqzone"></div><div class="why" id="gwhy"><div class="wt" id="gwhyt">这题怎么想</div><div class="wb" id="gwhyb"></div></div><div class="gmeta" id="gmeta"></div></div>`;
     }
     const skills = {};
     quiz.forEach(q=>{ const k=q.skill||'综合'; (skills[k]=skills[k]||[]).push(q); });
-    let h = '<h2>闯关 · 连对3题通关</h2><div class="gamewrap"><p class="kv">挑一个方块开打（按课标易错点综合归类）。每题4选1，连对3题通关；答错清零重来。题目会反复抽，练多少次都行，不会"做完就没"。错题卡上的「练这题」可以只练单道。</p><div class="skillpick">';
+    let h = '<h2>闯关 · 连对3题通关</h2><div class="gamewrap"><p class="kv">挑一个方块开打（按课标易错点综合归类）。每题4选1，连对3题通关；答错清零重来。答完不跳，看清分析再点「下一题」（最后一道点「完成」），也能点「上一题」回看。错题卡上的「练这题」可以只练单道。</p><div class="skillpick">';
     Object.keys(skills).forEach((k,i)=>{ const stars='⭐'.repeat(Math.min(3,(skills[k][0]&&skills[k][0].level)||1)); h += `<button class="skillbtn${i===0?' on':''}" data-skill="${esc(k)}">${esc(k)}<br><span class="stars">${stars}</span></button>`; });
-    h += '</div><div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><div id="gqzone"><p class="empty">点上面的方块，开始闯关 →</p></div><div class="why" id="gwhy"><div class="wt">为什么错</div><div class="wb" id="gwhyb"></div></div><div class="gmeta" id="gmeta"></div></div>';
+    h += '</div><div class="dots"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div><div id="gqzone"><p class="empty">点上面的方块，开始闯关 →</p></div><div class="why" id="gwhy"><div class="wt" id="gwhyt">这题怎么想</div><div class="wb" id="gwhyb"></div></div><div class="gmeta" id="gmeta"></div></div>';
     return h;
   }
   function shuffle(a){ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
   function startGame(skill){
     const pool = drillRef ? shuffle(quiz.filter(q=>q.ref===drillRef)) : shuffle(quiz.filter(q=>(q.skill||'综合')===skill));
-    gstate = {pool:pool, i:0, streak:0, total:0, correct:0, skill:skill, locked:false};
+    gstate = {pool:pool, i:0, streak:0, total:0, correct:0, skill:skill, locked:false, seen:{}};
     document.querySelectorAll('.skillbtn').forEach(b=>b.classList.toggle('on',b.dataset.skill===skill));
     document.getElementById('gwhy').classList.remove('show');
     renderQuestion();
@@ -548,34 +553,71 @@ h3{font-size:15px;margin:0 0 6px}
   function renderQuestion(){
     if(!gstate) return;
     const s=gstate;
-    if(s.streak>=3){ showPass(); return; }
     if(s.i>=s.pool.length){
-      if(drillRef){ s.i=0; }
-      else { s.pool=shuffle(s.pool); s.i=0; s.round=(s.round||1)+1; s.msg='这一轮把题都过完了，但还没连对3题——不算通关哦，换个顺序再来！'; }
+      if(drillRef){ s.i=0; s.seen={}; }
+      else { s.pool=shuffle(s.pool); s.i=0; s.seen={}; s.round=(s.round||1)+1; s.msg='这一轮把题都过完了，但还没连对3题——不算通关哦，换个顺序再来！'; }
     }
-    const q=s.pool[s.i];
-    const opts=shuffle(q.opts.map((text,idx)=>({text:text,ok:idx===q.a})));
+    const q=s.pool[s.i], rec=s.seen[s.i];
+    const opts=rec?rec.opts:shuffle(q.opts.map((text,idx)=>({text:text,ok:idx===q.a})));
+    s.curOpts=opts;
     const zone=document.getElementById('gqzone');
     const tipHtml=q.tip?`<details class="tipbox"><summary>📖 ${esc(q.tipTitle||'小抄 · 点开看判断方法')}</summary><div class="tipbody">${esc(q.tip)}</div></details>`:'';
-    zone.innerHTML = `<div class="gq">${esc(q.q)}</div>${tipHtml}<div class="opts">${opts.map((o,i)=>`<button class="opt" data-ok="${o.ok?1:0}" data-i="${i}">${String.fromCharCode(65+i)}. ${esc(o.text)}</button>`).join('')}</div>`;
+    zone.innerHTML = `<div class="gq">${esc(q.q)}</div>${tipHtml}<div class="opts">${opts.map((o,i)=>`<button class="opt" data-ok="${o.ok?1:0}" data-i="${i}">${String.fromCharCode(65+i)}. ${esc(o.text)}</button>`).join('')}</div><div class="gnav">${s.i>0?'<button class="btn" data-gnav="prev">← 上一题</button>':'<span></span>'}<button class="btn primary" data-gnav="next"${rec?'':' hidden'}>${s.i===s.pool.length-1?'完成 ✓':'下一题 →'}</button></div>`;
     if(s.msg){ zone.insertAdjacentHTML('afterbegin', `<div class="roundmsg">${esc(s.msg)}</div>`); s.msg=''; }
-    s.locked=false;
-    document.getElementById('gmeta').textContent=(s.round>1?`第${s.round}轮 · `:'')+`第 ${s.i+1} / ${s.pool.length} 题 · 已连对 ${s.streak}/3`;
+    const why=document.getElementById('gwhy');
+    why.classList.remove('show','ok');
+    document.getElementById('gmeta').textContent=(s.round>1?`第${s.round}轮 · `:'')+`第 ${s.i+1} / ${s.pool.length} 题 · 已连对 ${s.streak}/3${s.total?` · 答对 ${s.correct}/${s.total}`:''}`;
+    if(rec) paintAnswered(rec.opts,rec.picked);
+    else s.locked=false;
     paintDots();
+  }
+  function paintAnswered(opts,picked){
+    const s=gstate;
+    s.locked=true;
+    document.querySelectorAll('.opt').forEach((b,i)=>{
+      b.disabled=true;
+      if(opts[i].ok) b.classList.add('correct');
+      if(i===picked&&!opts[i].ok) b.classList.add('wrong');
+    });
+    const rec=s.seen[s.i], why=document.getElementById('gwhy');
+    document.getElementById('gwhyb').textContent=(s.pool[s.i].why||'再想想这一步。');
+    document.getElementById('gwhyt').textContent=rec.ok?'这题为什么对 · 再巩固一遍':'为什么错 · 这题怎么想';
+    why.classList.toggle('ok',!!rec.ok);
+    why.classList.add('show');
+    const nb=document.querySelector('[data-gnav="next"]'); if(nb) nb.hidden=false;
+  }
+  function nextQuestion(){
+    const s=gstate; if(!s||!s.locked) return;
+    if(s.streak>=3){ showPass(); return; }
+    if(s.i>=s.pool.length-1){ showRoundEnd(); return; }
+    s.i++; renderQuestion();
+  }
+  function showRoundEnd(){
+    const s=gstate;
+    document.getElementById('gwhy').classList.remove('show');
+    document.getElementById('gqzone').innerHTML=`<div class="roundend"><div class="big">这一轮做完了</div><p>共做 ${s.total} 题，答对 ${s.correct} 题，还没连对3题。换个顺序再来一轮？</p><div class="gnav">${s.i>0?'<button class="btn" data-gnav="prev">← 回看上一题</button>':'<span></span>'}<button class="btn primary" data-gnav="again">再来一轮 →</button></div></div>`;
+    document.getElementById('gmeta').textContent=(s.round>1?`第${s.round}轮 · `:'')+`本轮结束 · 答对 ${s.correct}/${s.total}`;
+  }
+  function restartRound(){
+    const s=gstate; if(!s) return;
+    s.pool=shuffle(s.pool); s.i=0; s.seen={}; s.round=(s.round||1)+1; s.msg='新的一轮，换个顺序再来。';
+    renderQuestion();
+  }
+  function prevQuestion(){
+    const s=gstate; if(!s||s.i<=0) return;
+    s.i--; renderQuestion();
   }
   function paintDots(){ document.querySelectorAll('.dot').forEach((d,i)=>d.classList.toggle('lit', i<(gstate?gstate.streak:0))); }
   function answer(btn){
     if(!gstate||gstate.locked) return;
-    const s=gstate, ok=btn.dataset.ok==='1';
+    const s=gstate, ok=btn.dataset.ok==='1', picked=+btn.dataset.i;
     s.locked=true; s.total++;
-    document.querySelectorAll('.opt').forEach(b=>b.disabled=true);
-    if(ok){ btn.classList.add('correct'); s.correct++; s.streak++; }
-    else { btn.classList.add('wrong'); s.streak=0; const right=document.querySelector('.opt[data-ok="1"]'); if(right) right.classList.add('correct');
-      const why=document.getElementById('gwhy'); document.getElementById('gwhyb').textContent=(s.pool[s.i].why||'再想想这一步。'); why.classList.add('show');
-    }
+    s.seen[s.i]={opts:s.curOpts,picked:picked,ok:ok};
+    paintAnswered(s.curOpts,picked);
+    if(ok){ s.correct++; s.streak++; }
+    else s.streak=0;
     paintDots();
     document.getElementById('gmeta').textContent=(s.round>1?`第${s.round}轮 · `:'')+`第 ${s.i+1} / ${s.pool.length} 题 · 已连对 ${s.streak}/3 · 答对 ${s.correct}/${s.total}`;
-    setTimeout(()=>{ s.i++; renderQuestion(); }, ok?700:1900);
   }
   function showPass(){
     const s=gstate, rate=s.total?Math.round(s.correct/s.total*100):100;
@@ -593,6 +635,7 @@ h3{font-size:15px;margin:0 0 6px}
     const zoom=e.target.closest('[data-zoom]'); if(zoom){ document.getElementById('lbimg').src=zoom.src; document.getElementById('lightbox').classList.add('show'); return; }
     if(e.target.closest('#lightbox')){ document.getElementById('lightbox').classList.remove('show'); return; }
     const opt=e.target.closest('.opt'); if(opt){ answer(opt); return; }
+    const gn=e.target.closest('[data-gnav]'); if(gn){ const a=gn.dataset.gnav; if(a==='next') nextQuestion(); else if(a==='again') restartRound(); else prevQuestion(); return; }
     const dz=e.target.closest('[data-drill]'); if(dz){ drillRef=dz.dataset.drill; go({tab:'闯关 ⭐'}); startGame(drillRef); return; }
     const da=e.target.closest('[data-alldril]'); if(da){ drillRef=null; render(); return; }
     const sk=e.target.closest('.skillbtn'); if(sk){ startGame(sk.dataset.skill); return; }
